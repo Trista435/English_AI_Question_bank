@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>會考英文 2000 單‧AI 智慧出題系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                        serif: ['Noto Serif TC', 'Georgia', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 專屬 A4 列印樣式：隱藏控制面板，僅列印乾淨試卷 */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #examPaperContainer {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            .page-break-inside-avoid {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
+
+        /* 客製化捲軸 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 (列印時自動隱藏) -->
+    <header class="no-print sticky top-0 z-40 bg-slate-900 text-white shadow-md border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white text-lg font-black shadow-lg shadow-sky-500/20">
+                    <i class="fa-solid fa-file-signature"></i>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-white">會考英文 2000 單‧AI 智慧出題系統</h1>
+                        <span class="hidden sm:inline-block bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full">命題教師專業版</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">支援分難度客製組卷・超綱單字自動加註・A4 試卷一鍵匯出</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <button onclick="toggleAISettings()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center space-x-2">
+                    <i class="fa-solid fa-server text-sky-400"></i>
+                    <span>API 代理連線設定</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主工作區：左側命題設定台 + 右側試卷預覽區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- ================= 左側：客製化命題控制台 (4 Columns) ================= -->
+            <aside class="no-print lg:col-span-5 xl:col-span-4 space-y-5 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+                <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+                    <h2 class="font-black text-slate-900 text-base flex items-center space-x-2">
+                        <i class="fa-solid fa-sliders text-sky-600"></i>
+                        <span>客製化命題參數設定</span>
+                    </h2>
+                    <button onclick="resetBuilderForm()" class="text-xs text-slate-400 hover:text-slate-600 font-semibold">重設條件</button>
+                </div>
+
+                <!-- 1. 試卷基本資訊 -->
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">試卷標題</label>
+                        <input type="text" id="examTitleInput" value="國中教育會考英文科‧模擬練習卷" class="w-full px-3 py-2 text-xs font-medium border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">情境主題關鍵字（選填，讓閱讀與克漏字更貼近課程）</label>
+                        <input type="text" id="topicKeywordInput" placeholder="例如：環境保護、夜市美食、校園社團、AI科技..." class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- 2. 題型 × 難度 精準題數矩陣 -->
+                <div class="space-y-3 pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-black text-slate-800 flex items-center space-x-1.5">
+                            <i class="fa-solid fa-layer-group text-indigo-600"></i>
+                            <span>題型與難度題數配置</span>
+                        </label>
+                        <span class="text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
+                            共計 <span id="totalQuestionsBadge" class="font-black">6</span> 題
+                        </span>
+                    </div>
+
+                    <!-- 題型 1：單題選擇題 -->
+                    <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-900">一、單題選擇題（字彙與文法）</span>
+                            <span class="text-[11px] text-slate-500">每題 1 小題</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-emerald-600 mb-1">簡單 (基礎)</span>
+                                <input type="number" id="singleEasy" min="0" max="15" value="2" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-amber-600 mb-1">中等 (進階)</span>
+                                <input type="number" id="singleMedium" min="0" max="15" value="1" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-rose-600 mb-1">困難 (會考)</span>
+                                <input type="number" id="singleHard" min="0" max="15" value="1" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 題型 2：克漏字選擇題 -->
+                    <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-900">二、克漏字選擇題（短文題組）</span>
+                            <span class="text-[11px] text-slate-500">每組含 3 小題</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-emerald-600 mb-1">簡單 (篇數)</span>
+                                <input type="number" id="clozeEasy" min="0" max="3" value="0" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-amber-600 mb-1">中等 (篇數)</span>
+                                <input type="number" id="clozeMedium" min="0" max="3" value="1" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-rose-600 mb-1">困難 (篇數)</span>
+                                <input type="number" id="clozeHard" min="0" max="3" value="0" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 題型 3：閱讀測驗 -->
+                    <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-900">三、素養閱讀測驗（文章/圖表）</span>
+                            <span class="text-[11px] text-slate-500">每組含 2 小題</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-emerald-600 mb-1">簡單 (篇數)</span>
+                                <input type="number" id="readingEasy" min="0" max="3" value="0" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-amber-600 mb-1">中等 (篇數)</span>
+                                <input type="number" id="readingMedium" min="0" max="3" value="0" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="block text-[11px] font-bold text-rose-600 mb-1">困難 (篇數)</span>
+                                <input type="number" id="readingHard" min="0" max="3" value="1" onchange="updateTotalCount()" class="w-full text-center font-black text-sm text-slate-800 border border-slate-200 rounded py-1 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 必考文法考點標籤多選 -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-black text-slate-800">指定文法考點範圍（可複選）</label>
+                        <button onclick="toggleAllGrammarTags()" class="text-[11px] text-sky-600 hover:underline font-bold">全選 / 取消</button>
+                    </div>
+                    <div id="grammarTagsContainer" class="flex flex-wrap gap-1.5">
+                        <!-- JS 動態生成標籤 -->
+                    </div>
+                </div>
+
+                <!-- 4. 2000 單超綱註解選項 -->
+                <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                        <span class="block text-xs font-extrabold text-amber-900">2000 單超綱自動中文註解</span>
+                        <span class="text-[11px] text-amber-700">超出國中 2000 單自動標示如：abandon（拋棄）</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="autoAnnotateToggle" checked onchange="renderExamPaper()" class="sr-only peer">
+                        <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                </div>
+
+                <!-- 生成試卷主按鈕 -->
+                <button id="generateExamBtn" onclick="generateCustomExam()" class="w-full py-3.5 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white font-black rounded-xl shadow-lg shadow-sky-600/20 transition flex items-center justify-center space-x-2 text-sm">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>立即智慧生成客製化試卷</span>
+                </button>
+            </aside>
+
+            <!-- ================= 右側：試卷預覽與匯出工作區 (8 Columns) ================= -->
+            <section class="lg:col-span-7 xl:col-span-8 space-y-4">
+                
+                <!-- 試卷上方工具列 (列印時隱藏) -->
+                <div class="no-print bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <!-- 檢視模式切換：學生測驗卷 vs 教師解答卷 -->
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+                        <button id="modeStudentBtn" onclick="setPaperViewMode('student')" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm transition flex items-center space-x-1.5">
+                            <i class="fa-solid fa-user-graduate text-sky-600"></i>
+                            <span>學生測驗卷（無答案）</span>
+                        </button>
+                        <button id="modeTeacherBtn" onclick="setPaperViewMode('teacher')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition flex items-center space-x-1.5">
+                            <i class="fa-solid fa-chalkboard-user text-emerald-600"></i>
+                            <span>教師解答卷（含詳解）</span>
+                        </button>
+                    </div>
+
+                    <!-- 右側操作按鈕 -->
+                    <div class="flex items-center space-x-2">
+                        <button onclick="copyExamToClipboard()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center space-x-1.5" title="複製純文字試卷">
+                            <i class="fa-regular fa-copy"></i>
+                            <span class="hidden sm:inline">複製文字</span>
+                        </button>
+                        <button onclick="downloadStandaloneExam()" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold rounded-xl text-xs transition flex items-center space-x-1.5" title="下載可離線開啟列印的 HTML 試卷檔">
+                            <i class="fa-solid fa-download"></i>
+                            <span class="hidden sm:inline">下載試卷檔</span>
+                        </button>
+                        <button onclick="printExamPaper()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs shadow transition flex items-center space-x-1.5">
+                            <i class="fa-solid fa-print text-amber-400"></i>
+                            <span>列印 / 存成 A4 PDF</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 載入中遮罩狀態 -->
+                <div id="loadingBanner" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-6 text-center space-y-3">
+                    <i class="fa-solid fa-circle-notch animate-spin text-3xl text-indigo-600"></i>
+                    <p class="font-extrabold text-indigo-950 text-sm">AI 命題引擎正在依據您的難度配比組卷，並進行 2000 單字彙過濾...</p>
+                    <p class="text-xs text-indigo-600">超綱單字將自動加上會考標準中文註解</p>
+                </div>
+
+                <!-- A4 模擬試卷本體 -->
+                <div id="examPaperContainer" class="bg-white rounded-2xl p-6 sm:p-10 shadow-sm border border-slate-200 space-y-8 min-h-[750px]">
+                    <!-- 試卷標頭 -->
+                    <div class="border-b-2 border-slate-900 pb-5 text-center space-y-3">
+                        <h2 id="paperDisplayTitle" class="text-2xl sm:text-3xl font-black text-slate-900 tracking-wide font-serif">
+                            國中教育會考英文科‧模擬練習卷
+                        </h2>
+                        <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-600 font-medium pt-1">
+                            <span>班級：__________</span>
+                            <span>座號：______</span>
+                            <span>姓名：______________</span>
+                            <span>得分：__________</span>
+                        </div>
+                        <div id="paperMetaInfo" class="text-[11px] text-slate-400 pt-1">
+                            命題範圍：國中 2000 單核心字彙（超綱字已附中文註解）｜ 共 6 題
+                        </div>
+                    </div>
+
+                    <!-- 試卷題目動態渲染區 -->
+                    <div id="examPaperBody" class="space-y-8">
+                        <!-- JS 動態生成三大題內容 -->
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <!-- AI 代理設定彈窗 -->
+    <div id="aiSettingsModal" class="no-print fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center space-x-2 text-slate-900 font-black text-base">
+                    <i class="fa-solid fa-server text-sky-600"></i>
+                    <span>Cloudflare Worker / AI 連線設定</span>
+                </div>
+                <button onclick="toggleAISettings()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-500 leading-relaxed">
+                支援串接您的 <strong>Cloudflare Worker 安全代理網址</strong>（API Key 藏於雲端環境變數，適合公開部署於 GitHub Pages）。若未設定網址，系統仍可透過內建的<strong>會考精選模擬題庫</strong>進行客製化分難度組卷。
+            </p>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">連線模式</label>
+                    <select id="aiModelSelect" onchange="toggleAIConfigInputs()" class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <option value="proxy">Cloudflare Worker 代理伺服器（推薦）</option>
+                        <option value="direct">直連 Google Gemini API（僅存於本機瀏覽器）</option>
+                    </select>
+                </div>
+
+                <div id="aiProxyUrlGroup">
+                    <label class="block font-bold text-slate-700 mb-1">Worker 代理網址 (Proxy URL)</label>
+                    <input type="url" id="aiProxyUrlInput" placeholder="https://cap-english-ai.你的帳號.workers.dev" class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono text-xs">
+                </div>
+
+                <div id="aiApiKeyGroup" class="hidden">
+                    <label class="block font-bold text-slate-700 mb-1">個人 Gemini API Key</label>
+                    <input type="password" id="aiApiKeyInput" placeholder="AIzaSy..." class="w-full border border-slate-300 rounded-xl p-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono text-xs">
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-2">
+                <button onclick="clearAISettings()" class="px-3 py-2 text-rose-600 hover:bg-rose-50 font-bold rounded-xl text-xs transition">
+                    清除設定
+                </button>
+                <button onclick="saveAISettings()" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl text-xs transition">
+                    儲存並套用
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂非阻塞通知 Toast -->
+    <div id="customToast" class="no-print fixed bottom-6 right-6 z-50 hidden bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700 flex items-center space-x-3 text-xs font-bold transition-all">
+        <i class="fa-solid fa-circle-info text-sky-400 text-base"></i>
+        <span id="customToastMessage">通知訊息</span>
+    </div>
+
+    <!-- 隱藏文字複製用暫存區 -->
+    <textarea id="clipboardHelper" class="sr-only"></textarea>
+
+    <script>
+        /* ==========================================================================
+           1. 2000 單白名單與超綱單字中文註解字典
+           ========================================================================== */
+        const WHITELIST_2000 = new Set([
+            "a", "an", "the", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them",
+            "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "who", "which", "what", "where", "when", "why", "how",
+            "is", "am", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did", "will", "would", "can", "could", "should", "must", "may", "might",
+            "go", "goes", "went", "gone", "going", "come", "came", "coming", "see", "saw", "seen", "look", "looked", "watch", "watched",
+            "eat", "ate", "eaten", "drink", "drank", "drunk", "play", "played", "study", "studied", "work", "worked", "live", "lived",
+            "make", "made", "take", "took", "taken", "give", "gave", "given", "buy", "bought", "sell", "sold", "bring", "brought",
+            "say", "said", "tell", "told", "speak", "spoke", "spoken", "talk", "talked", "ask", "asked", "answer", "answered",
+            "know", "knew", "known", "think", "thought", "believe", "feel", "felt", "find", "found", "keep", "kept", "leave", "left",
+            "start", "started", "stop", "stopped", "try", "tried", "use", "used", "help", "helped", "need", "needed", "want", "wanted", "like", "liked", "love", "loved",
+            "time", "day", "week", "month", "year", "today", "yesterday", "tomorrow", "now", "then", "always", "usually", "often", "sometimes", "seldom", "never",
+            "since", "for", "already", "yet", "just", "ever", "before", "after", "during", "until", "while", "because", "so", "although", "though", "if", "unless",
+            "in", "on", "at", "to", "from", "by", "with", "without", "about", "into", "over", "under", "between", "among", "through", "across",
+            "good", "better", "best", "bad", "worse", "worst", "big", "small", "long", "short", "high", "low", "new", "old", "young", "happy", "sad", "busy", "free", "easy", "difficult", "hard", "important", "famous", "popular", "delicious", "healthy", "safe", "dangerous",
+            "student", "teacher", "school", "class", "classmate", "friend", "family", "father", "mother", "parent", "brother", "sister", "son", "daughter", "people", "person", "man", "woman", "child", "children", "boy", "girl",
+            "food", "water", "coffee", "tea", "milk", "fruit", "apple", "banana", "rice", "bread", "meat", "fish", "restaurant", "market", "store", "shop",
+            "book", "movie", "music", "song", "game", "sport", "basketball", "baseball", "weather", "rain", "rainy", "sunny", "windy", "hot", "cold", "warm", "cool",
+            "house", "home", "room", "kitchen", "park", "library", "hospital", "station", "city", "country", "world", "earth", "sun", "moon", "tree", "flower", "animal", "dog", "cat", "bird",
+            "car", "bus", "train", "bike", "bicycle", "plane", "airplane", "road", "street", "trip", "travel", "visit", "visited", "arrive", "arrived",
+            "money", "price", "cheap", "expensive", "free", "ticket", "minute", "hour", "morning", "afternoon", "evening", "night", "weekend", "holiday", "festival",
+            "plastic", "trash", "garbage", "bag", "bottle", "clean", "dirty", "protect", "save", "change", "changed", "learn", "learned", "read", "write", "wrote", "written"
+        ]);
+
+        const EXTRA_VOCAB_DICT = {
+            "abandon": "拋棄；放棄",
+            "abandoned": "被遺棄的",
+            "biodegradable": "可生物分解的",
+            "cleanup": "淨灘；清理活動",
+            "conservation": "保育",
+            "consume": "消耗；消費",
+            "convenience": "便利",
+            "decade": "十年",
+            "discarded": "丟棄的",
+            "eco-friendly": "友善環境的",
+            "emission": "排放物",
+            "enthusiastic": "熱情的",
+            "ingredient": "食材；成分",
+            "microplastic": "微塑膠",
+            "nutrition": "營養",
+            "phenomenon": "現象",
+            "reusable": "可重複使用的",
+            "straw": "吸管",
+            "straws": "吸管",
+            "sustainable": "永續的",
+            "vendor": "攤販",
+            "vendors": "攤販",
+            "volunteer": "志工",
+            "volunteers": "志工"
+        };
+
+        /* ==========================================================================
+           2. 文法考點標籤與高品質會考仿真內建題庫（涵蓋三種題型 × 三種難度）
+           ========================================================================== */
+        const GRAMMAR_TAGS = [
+            { id: "tense", label: "動詞與時態變化", checked: true },
+            { id: "passive", label: "被動語態", checked: true },
+            { id: "relative", label: "關係代名詞", checked: true },
+            { id: "indirect", label: "間接問句與名詞子句", checked: true },
+            { id: "conjunction", label: "連接詞與條件句", checked: true },
+            { id: "infinitive", label: "不定詞與動名詞", checked: false },
+            { id: "comparison", label: "形容詞比較級/最高級", checked: false },
+            { id: "participle", label: "情緒分詞 (-ed/-ing)", checked: false }
+        ];
+
+        // 內建題庫（支援單題、克漏字題組、閱讀測驗題組，並嚴格區分 easy / medium / hard）
+        const FALLBACK_BANK = {
+            single: {
+                easy: [
+                    {
+                        tag: "tense",
+                        difficulty: "easy",
+                        question: "Look! The stray dog _______ after a butterfly in the park right now.",
+                        options: ["(A) runs", "(B) ran", "(C) is running", "(D) has run"],
+                        answer: "(C)",
+                        explanation: "句首有提示詞「Look!」且句尾有「right now（現在）」，表示動作正在進行，應使用現在進行式 is running。"
+                    },
+                    {
+                        tag: "tense",
+                        difficulty: "easy",
+                        question: "My younger sister _______ a glass of warm milk every night before she goes to bed.",
+                        options: ["(A) drink", "(B) drinks", "(C) drank", "(D) will drink"],
+                        answer: "(B)",
+                        explanation: "句中有「every night（每晚）」表示規律習慣，主詞 My younger sister 為第三人稱單數，現在簡單式動詞需加 -s，故選 drinks。"
+                    },
+                    {
+                        tag: "conjunction",
+                        difficulty: "easy",
+                        question: "_______ it was raining heavily outside, Kevin still walked his dog in the park.",
+                        options: ["(A) Because", "(B) Although", "(C) If", "(D) Until"],
+                        answer: "(B)",
+                        explanation: "前後兩句語意為轉折讓步關係：「雖然外面下著大雨，Kevin 仍然去公園遛狗」，故選連接詞 Although（雖然）。"
+                    },
+                    {
+                        tag: "infinitive",
+                        difficulty: "easy",
+                        question: "Amy enjoys _______ to music while she is doing her math homework.",
+                        options: ["(A) listen", "(B) listens", "(C) to listen", "(D) listening"],
+                        answer: "(D)",
+                        explanation: "動詞 enjoy（享受、喜愛）後面必須接動名詞（V-ing），故選 listening。"
+                    }
+                ],
+                medium: [
+                    {
+                        tag: "tense",
+                        difficulty: "medium",
+                        question: "Mr. Chen _______ English at this junior high school since he moved to Taipei in 2018.",
+                        options: ["(A) teaches", "(B) taught", "(C) has taught", "(D) will teach"],
+                        answer: "(C)",
+                        explanation: "「since + 過去時間點/過去式子句」為現在完成式的經典指標，表示動作從 2018 年持續至今，故選 has taught。"
+                    },
+                    {
+                        tag: "conjunction",
+                        difficulty: "medium",
+                        question: "We will go on a picnic at the riverside park if it _______ tomorrow morning.",
+                        options: ["(A) won't rain", "(B) doesn't rain", "(C) didn't rain", "(D) isn't raining"],
+                        answer: "(B)",
+                        explanation: "會考高頻考點：在 if 引導的條件副詞子句中，必須使用「現在簡單式代替未來式」，主詞 it 為三單，否定用 doesn't rain。"
+                    },
+                    {
+                        tag: "passive",
+                        difficulty: "medium",
+                        question: "Thousands of reusable shopping bags _______ to the customers during last week's earth day event.",
+                        options: ["(A) gave", "(B) were giving", "(C) were given", "(D) have given"],
+                        answer: "(C)",
+                        explanation: "主詞「數千個環保購物袋」是「被發送」，且時間為 last week（過去），故用過去被動語態 were given。"
+                    }
+                ],
+                hard: [
+                    {
+                        tag: "indirect",
+                        difficulty: "hard",
+                        question: "Excuse me, could you tell me _______? I need to catch the last train to Kaohsiung.",
+                        options: ["(A) where is the MRT station", "(B) where the MRT station is", "(C) how can I get to the MRT station", "(D) when will the train leave"],
+                        answer: "(B)",
+                        explanation: "會考必考「間接問句語序」：疑問詞引導名詞子句作受詞時，後方必須改回「主詞 + 動詞」的直述句語序，故選 (B)。"
+                    },
+                    {
+                        tag: "relative",
+                        difficulty: "hard",
+                        question: "The young writer _______ won the national book prize last month used to work as a night market vendor.",
+                        options: ["(A) which", "(B) whose", "(C) who", "(D) whom"],
+                        answer: "(C)",
+                        explanation: "先行詞為 The young writer（人），且關係代名詞在形容詞子句中擔任主詞（後接動詞 won），故選主格關代 who。"
+                    },
+                    {
+                        tag: "tense",
+                        difficulty: "hard",
+                        question: "A: Why didn't you answer my phone call at eight last night?\nB: Sorry, I _______ a shower in the bathroom and didn't hear it.",
+                        options: ["(A) take", "(B) took", "(C) was taking", "(D) have taken"],
+                        answer: "(C)",
+                        explanation: "對話情境推論：昨晚八點打電話那一瞬間，B「正在洗澡」，描述過去某特定時間點正在進行的動作，用過去進行式 was taking。"
+                    }
+                ]
+            },
+            cloze: {
+                easy: [
+                    {
+                        tag: "tense",
+                        difficulty: "easy",
+                        passage: "Last Sunday, Emma and her brother decided to make breakfast for their parents. They __(1)__ up at 6:30 a.m. and went to the kitchen quietly. Emma fried some eggs, and her brother made two cups of hot coffee. When their parents walked into the dining room, they __(2)__ very surprised and happy. Emma said, \"Happy weekend! We hope you __(3)__ the breakfast!\"",
+                        translation: "上週日，Emma 和她的哥哥決定為父母做早餐。他們在早上 6:30 起床，安靜地走進廚房。Emma 煎了一些蛋，而她哥哥泡了兩杯熱咖啡。當他們的父母走進餐廳時，他們感到非常驚訝又開心。Emma 說：「週末快樂！我們希望你們喜歡這份早餐！」",
+                        subQuestions: [
+                            { options: ["(A) wake", "(B) woke", "(C) are waking", "(D) will wake"], answer: "(B)", explanation: "首句時間為 Last Sunday（上週日），全文敘述過去事件，wake 的過去式為 woke。" },
+                            { options: ["(A) are", "(B) was", "(C) were", "(D) have been"], answer: "(C)", explanation: "主詞 they 為複數，且發生在過去，be 動詞用 were。" },
+                            { options: ["(A) enjoy", "(B) enjoyed", "(C) enjoying", "(D) to enjoy"], answer: "(A)", explanation: "雙引號內為直接引述當下說話：「希望你們喜歡這份早餐」，主詞 you 用原形動詞 enjoy。" }
+                        ]
+                    }
+                ],
+                medium: [
+                    {
+                        tag: "passive",
+                        difficulty: "medium",
+                        passage: "Plastic trash has become a serious problem for sea animals. Every year, tons of discarded plastic bags and straws __(1)__ into the ocean. Sea turtles often mistake plastic bags for jellyfish and eat them. To solve this problem, many stores in Taiwan __(2)__ free plastic bags since 2018. Now, more and more people bring their own reusable cups and bags __(3)__ they go shopping.",
+                        translation: "塑膠垃圾已經成為海洋動物的嚴重問題。每年，成噸被丟棄的塑膠袋和吸管被扔進海洋裡。海龜經常誤把塑膠袋當成水母而吃下肚。為了解決這個問題，台灣許多商店自從 2018 年以來就已經停止免費提供塑膠袋。現在，越來越多人在去購物時會自備可重複使用的杯子和袋子。",
+                        subQuestions: [
+                            { options: ["(A) throw", "(B) threw", "(C) are thrown", "(D) were throwing"], answer: "(C)", explanation: "主詞「成噸的廢棄塑膠袋與吸管」是被丟入海洋，且 Every year 表示常態事實，用現在被動式 are thrown。" },
+                            { options: ["(A) stop giving", "(B) stopped giving", "(C) have stopped giving", "(D) will stop giving"], answer: "(C)", explanation: "句尾有「since 2018（自從 2018 年以來）」，表示從過去持續至今的政策改變，用現在完成式 have stopped giving。" },
+                            { options: ["(A) when", "(B) although", "(C) until", "(D) because"], answer: "(A)", explanation: "語意為「當他們去購物時，會自備環保杯與購物袋」，故選時間連接詞 when。" }
+                        ]
+                    }
+                ],
+                hard: [
+                    {
+                        tag: "indirect",
+                        difficulty: "hard",
+                        passage: "Have you ever wondered __(1)__? In recent years, night markets in Taiwan have started a green movement. Many vendors now offer a small discount to customers __(2)__ bring their own bowls and chopsticks. At first, some shop owners worried that fewer people would buy their food. __(3)__, the result was quite the opposite. Many young people love this eco-friendly idea and share photos of their reusable lunchboxes online.",
+                        translation: "你有沒有想過夜市要如何減少垃圾？近年來，台灣的夜市展開了一場綠色環保運動。許多攤販現在會提供小折扣給自備碗筷的顧客。起初，有些店家擔心買食物的人會變少。然而，結果卻完全相反。許多年輕人喜愛這個友善環境的想法，並在網路上分享他們環保餐盒的照片。",
+                        subQuestions: [
+                            { options: ["(A) how can night markets reduce trash", "(B) how night markets can reduce trash", "(C) what can night markets reduce trash", "(D) why did night markets reduce trash"], answer: "(B)", explanation: "wondered 後接間接問句，必須採用「疑問詞 + 主詞 + 助動詞/動詞」的直述語序，故選 (B)。" },
+                            { options: ["(A) which", "(B) whose", "(C) who", "(D) whom"], answer: "(C)", explanation: "先行詞為 customers（顧客，指人），在子句中作主詞，故選關係代名詞 who。" },
+                            { options: ["(A) However", "(B) Therefore", "(C) For example", "(D) Besides"], answer: "(A)", explanation: "前句說「老闆原本擔心生意變差」，後句說「結果卻完全相反」，前後語意轉折，故選 However（然而）。" }
+                        ]
+                    }
+                ]
+            },
+            reading: {
+                easy: [
+                    {
+                        tag: "tense",
+                        difficulty: "easy",
+                        title: "Sunny Bookstore Weekend Sale",
+                        passage: "Welcome to Sunny Bookstore! This Saturday and Sunday, all English storybooks are 20% off. If you buy three or more books, you will get a free notebook! Also, famous writer David Lin will visit our store on Sunday afternoon at 2:00 p.m. He is going to talk about his new book, 'The Secret Island,' and sign books for readers. Don't miss this great chance!",
+                        translation: "歡迎來到陽光書店！本週六與週日，所有英文故事書全面八折（20% off）。如果你購買三本以上的書，就能獲得一本免費筆記本！此外，知名作家 David Lin 將於週日下午 2:00 蒞臨本店。他將談論他的新書《秘密島嶼》，並為讀者簽書。千萬別錯過這個大好機會！",
+                        subQuestions: [
+                            {
+                                question: "What can a customer get if they buy four English storybooks this Saturday?",
+                                options: ["(A) A free storybook.", "(B) A free notebook.", "(C) A ticket to an island.", "(D) A cup of free coffee."],
+                                answer: "(B)",
+                                explanation: "文章第二句明確提到：If you buy three or more books, you will get a free notebook!（買三本以上送免費筆記本）。"
+                            },
+                            {
+                                question: "What will David Lin do at Sunny Bookstore on Sunday?",
+                                options: ["(A) Sell notebooks to students.", "(B) Teach English grammar.", "(C) Talk about his new book and sign books.", "(D) Buy some storybooks."],
+                                answer: "(C)",
+                                explanation: "文章倒數第二句提到：He is going to talk about his new book... and sign books for readers."
+                            }
+                        ]
+                    }
+                ],
+                medium: [
+                    {
+                        tag: "conjunction",
+                        difficulty: "medium",
+                        title: "A Special Beach Cleanup",
+                        passage: "Last month, Leo decided to join a beach cleanup with his classmates. Before that day, he never realized how much plastic trash was in the ocean. When they arrived at the beach at 8:00 a.m., volunteers had already collected twenty big bags of garbage. During the next three hours, Leo and his friends picked up hundreds of plastic bottles and discarded fishing nets. Although the sun was hot and everyone felt tired, they were proud of their work. Since that day, Leo has stopped using plastic straws and always brings his own water bottle to school.",
+                        translation: "上個月，Leo 決定和同學一起參加一場淨灘活動。在那天之前，他從未意識到海洋裡竟然有這麼多塑膠垃圾。當他們在早上 8:00 抵達海灘時，志工們已經收集了二十大袋垃圾。在接下來的三個小時裡，Leo 和他的朋友們撿起了數百個塑膠瓶和被丟棄的漁網。雖然太陽很曬且每個人都感到疲憊，但他們為自己的付出感到驕傲。自從那天起，Leo 已經停止使用塑膠吸管，並且總是自己帶水壺去學校。",
+                        subQuestions: [
+                            {
+                                question: "How long did Leo and his friends spend picking up trash on the beach?",
+                                options: ["(A) Two hours.", "(B) Three hours.", "(C) Eight hours.", "(D) A whole month."],
+                                answer: "(B)",
+                                explanation: "文中提到「During the next three hours, Leo and his friends picked up...」，共花了三個小時。"
+                            },
+                            {
+                                question: "What habit has Leo changed since the beach cleanup?",
+                                options: ["(A) He goes to the beach every week.", "(B) He stopped bringing water to school.", "(C) He does not use plastic straws anymore.", "(D) He joined a fishing club."],
+                                answer: "(C)",
+                                explanation: "最後一句指出「Since that day, Leo has stopped using plastic straws...」，代表他不再使用塑膠吸管了。"
+                            }
+                        ]
+                    }
+                ],
+                hard: [
+                    {
+                        tag: "passive",
+                        difficulty: "hard",
+                        title: "Why Are Bees Disappearing?",
+                        passage: "Bees play a very important role in our daily lives. About one-third of the food we eat, including apples, tomatoes, and nuts, depends on bees to help plants grow. However, over the past decade, the number of bees around the world has dropped quickly. Scientists found several reasons for this phenomenon. First, dangerous chemicals are widely used on farms to kill insects, and these chemicals also hurt bees. Second, many wild flower fields have been turned into cities and roads, leaving bees with less food and fewer places to live. If bees continue to disappear, food prices will rise sharply in the future. To protect bees, people are encouraged to plant local flowers on their balconies and support eco-friendly farmers.",
+                        translation: "蜜蜂在我們的日常生活中扮演著非常重要的角色。我們所吃的食物中，約有三分之一（包括蘋果、番茄和堅果）都仰賴蜜蜂協助植物生長。然而，在過去十年間，世界各地的蜜蜂數量急劇下降。科學家發現了造成這個現象的幾個原因。首先，農場廣泛使用危險的化學物質來殺死昆蟲，而這些化學物質也傷害了蜜蜂。其次，許多野花田地已經被改建成城市與道路，導致蜜蜂的食物變少、棲息地也減少。如果蜜蜂持續消失，未來的食物價格將會大幅上漲。為了保護蜜蜂，人們被鼓勵在陽台上種植本土花卉，並支持友善環境的農夫。",
+                        subQuestions: [
+                            {
+                                question: "According to the reading, why is the number of bees dropping quickly?",
+                                options: ["(A) Bees are eating too many apples and tomatoes.", "(B) Farm chemicals hurt them and wild flower fields are disappearing.", "(C) People are catching bees to keep them on balconies.", "(D) Farmers stopped growing flowers ten years ago."],
+                                answer: "(B)",
+                                explanation: "文章中段列出兩個主因：農藥化學物質（dangerous chemicals）傷害蜜蜂，以及野花田地變成城市與道路（wild flower fields have been turned into cities and roads）。"
+                            },
+                            {
+                                question: "What does the word 'phenomenon' most likely mean in the passage?",
+                                options: ["(A) A delicious kind of food.", "(B) A fact or situation that is observed to happen.", "(C) A new machine used by farmers.", "(D) A city with many tall buildings."],
+                                answer: "(B)",
+                                explanation: "上下文推論：前句提到「全球蜜蜂數量快速下降」，接著說「科學家發現這個『現象』的幾個原因」，故選 (B)。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        };
+
+        /* ==========================================================================
+           3. 狀態管理與 AI 設定
+           ========================================================================== */
+        const DEFAULT_PROXY_URL = "https://cap-english-ai.poiuy52041.workers.dev/"; // 可填入您的 Cloudflare Worker 網址
+        let aiConfig = {
+            mode: localStorage.getItem('cap_ai_mode') || 'proxy',
+            proxyUrl: localStorage.getItem('cap_ai_proxy') || DEFAULT_PROXY_URL,
+            apiKey: localStorage.getItem('cap_ai_key') || ''
+        };
+
+        let paperViewMode = 'student'; // 'student' | 'teacher'
+        let currentExamData = {
+            title: "國中教育會考英文科‧模擬練習卷",
+            singleQuestions: [],
+            clozeSets: [],
+            readingSets: []
+        };
+
+        /* ==========================================================================
+           4. UI 輔助與 2000 單超綱自動註解引擎
+           ========================================================================== */
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('customToast');
+            document.getElementById('customToastMessage').innerText = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+
+        // 2000 單白名單過濾與自動加註函式
+        function processVocabAnnotations(text) {
+            if (!text) return "";
+            const isAutoAnnotateOn = document.getElementById('autoAnnotateToggle')?.checked ?? true;
+            if (!isAutoAnnotateOn) return text;
+
+            // 若文字中已經有 AI 自帶的中文括號註解，保留不重複加註
+            const tokens = text.split(/(\s+|[.,!?:;"'()（）])/);
+            return tokens.map((token, idx) => {
+                // 檢查後方是否已經緊跟中文括號註解
+                const nextToken = tokens[idx + 1] || "";
+                if (nextToken === "（" || nextToken === "(") return token;
+
+                const clean = token.toLowerCase().replace(/[^a-z-]/g, '');
+                if (clean.length > 3 && !WHITELIST_2000.has(clean) && EXTRA_VOCAB_DICT[clean]) {
+                    return `<span class="font-semibold text-slate-900 underline decoration-amber-400 decoration-2 underline-offset-2">${token}</span><span class="text-xs font-bold text-amber-800 bg-amber-100/80 px-1 py-0.5 rounded mx-0.5">（${EXTRA_VOCAB_DICT[clean]}）</span>`;
+                }
+                return token;
+            }).join('');
+        }
+
+        function getDifficultyBadge(diff) {
+            if (diff === 'easy') return `<span class="no-print text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">簡單</span>`;
+            if (diff === 'medium') return `<span class="no-print text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">中等</span>`;
+            return `<span class="no-print text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200">困難</span>`;
+        }
+
+        /* ==========================================================================
+           5. 左側控制台互動邏輯
+           ========================================================================== */
+        function renderGrammarTags() {
+            const container = document.getElementById('grammarTagsContainer');
+            container.innerHTML = GRAMMAR_TAGS.map((t, idx) => `
+                <button type="button" onclick="toggleGrammarTag(${idx})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    t.checked 
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm' 
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }">
+                    ${t.checked ? '<i class="fa-solid fa-check mr-1 text-[9px]"></i>' : ''}${t.label}
+                </button>
+            `).join('');
+        }
+
+        function toggleGrammarTag(idx) {
+            GRAMMAR_TAGS[idx].checked = !GRAMMAR_TAGS[idx].checked;
+            renderGrammarTags();
+        }
+
+        function toggleAllGrammarTags() {
+            const allChecked = GRAMMAR_TAGS.every(t => t.checked);
+            GRAMMAR_TAGS.forEach(t => t.checked = !allChecked);
+            renderGrammarTags();
+        }
+
+        function updateTotalCount() {
+            const sE = parseInt(document.getElementById('singleEasy').value) || 0;
+            const sM = parseInt(document.getElementById('singleMedium').value) || 0;
+            const sH = parseInt(document.getElementById('singleHard').value) || 0;
+
+            const cE = parseInt(document.getElementById('clozeEasy').value) || 0;
+            const cM = parseInt(document.getElementById('clozeMedium').value) || 0;
+            const cH = parseInt(document.getElementById('clozeHard').value) || 0;
+
+            const rE = parseInt(document.getElementById('readingEasy').value) || 0;
+            const rM = parseInt(document.getElementById('readingMedium').value) || 0;
+            const rH = parseInt(document.getElementById('readingHard').value) || 0;
+
+            const total = (sE + sM + sH) + (cE + cM + cH) * 3 + (rE + rM + rH) * 2;
+            document.getElementById('totalQuestionsBadge').innerText = total;
+            return { sE, sM, sH, cE, cM, cH, rE, rM, rH, total };
+        }
+
+        function resetBuilderForm() {
+            document.getElementById('examTitleInput').value = "國中教育會考英文科‧模擬練習卷";
+            document.getElementById('topicKeywordInput').value = "";
+            document.getElementById('singleEasy').value = 2;
+            document.getElementById('singleMedium').value = 1;
+            document.getElementById('singleHard').value = 1;
+            document.getElementById('clozeEasy').value = 0;
+            document.getElementById('clozeMedium').value = 1;
+            document.getElementById('clozeHard').value = 0;
+            document.getElementById('readingEasy').value = 0;
+            document.getElementById('readingMedium').value = 0;
+            document.getElementById('readingHard').value = 1;
+            updateTotalCount();
+            showToast("已恢復預設命題配比。");
+        }
+
+        /* ==========================================================================
+           6. 核心智慧組卷引擎（支援 Cloudflare Worker AI 與內建題庫無縫切換）
+           ========================================================================== */
+        function pickFromFallback(category, difficulty, count, selectedTags) {
+            if (count <= 0) return [];
+            const pool = FALLBACK_BANK[category][difficulty] || [];
+            if (pool.length === 0) return [];
+
+            // 優先挑選符合勾選文法標籤的題目
+            const matched = pool.filter(item => selectedTags.includes(item.tag));
+            const source = matched.length > 0 ? matched : pool;
+
+            const result = [];
+            for (let i = 0; i < count; i++) {
+                // 深拷貝避免修改原始題庫
+                const item = JSON.parse(JSON.stringify(source[i % source.length]));
+                result.push(item);
+            }
+            return result;
+        }
+
+        async function callAIForCustomExam(counts, selectedTagLabels, keyword) {
+            const prompt = `你是一位台灣國中教育會考英文科命題專家。請嚴格依照以下客製化條件生成一份試卷（JSON 格式）：
+1. 情境主題關鍵字：${keyword || "日常生活、校園與環保素養"}
+2. 必考文法範圍：${selectedTagLabels.join("、")}
+3. 字彙規範：請盡量使用教育部國中 2000 單字彙；若文章或題目中必須使用超出 2000 單的單字，請務必直接在該英文單字後方加上全形中文註解，格式如：abandon（拋棄）。
+4. 題數與難度嚴格配比：
+   - singleQuestions (單題選擇題)：簡單 ${counts.sE} 題、中等 ${counts.sM} 題、困難 ${counts.sH} 題（共 ${counts.sE + counts.sM + counts.sH} 題）。
+   - clozeSets (克漏字題組，每篇短文含 __(1)__ __(2)__ __(3)__ 共3題)：簡單 ${counts.cE} 篇、中等 ${counts.cM} 篇、困難 ${counts.cH} 篇。
+   - readingSets (閱讀測驗題組，每篇文章附2題選擇題)：簡單 ${counts.rE} 篇、中等 ${counts.rM} 篇、困難 ${counts.rH} 篇。
+
+請回傳純 JSON，結構如下：
+{
+  "singleQuestions": [
+    { "difficulty": "easy|medium|hard", "question": "題目...", "options": ["(A) ...", "(B) ...", "(C) ...", "(D) ..."], "answer": "(A)", "explanation": "繁體中文詳解..." }
+  ],
+  "clozeSets": [
+    {
+      "difficulty": "easy|medium|hard",
+      "passage": "短文含 __(1)__ __(2)__ __(3)__",
+      "translation": "整篇克漏字短文的完整繁體中文翻譯...",
+      "subQuestions": [
+        { "options": ["(A) ...", "(B) ...", "(C) ...", "(D) ..."], "answer": "(A)", "explanation": "詳解..." }
+      ]
+    }
+  ],
+  "readingSets": [
+    {
+      "difficulty": "easy|medium|hard",
+      "title": "英文標題",
+      "passage": "英文短文...",
+      "translation": "整篇閱讀文章的完整繁體中文翻譯...",
+      "subQuestions": [
+        { "question": "英文問題...", "options": ["(A) ...", "(B) ...", "(C) ...", "(D) ..."], "answer": "(A)", "explanation": "詳解..." }
+      ]
+    }
+  ]
+}`;
+
+            const requestBody = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            let endpoint = "";
+            if (aiConfig.mode === 'proxy' && aiConfig.proxyUrl) {
+                endpoint = aiConfig.proxyUrl;
+            } else if (aiConfig.mode === 'direct' && aiConfig.apiKey) {
+                endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${aiConfig.apiKey}`;
+            } else {
+                throw new Error("NO_AI_CONFIG");
+            }
+
+            const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody)
+            });
+
+            if (!res.ok) throw new Error("API_ERROR");
+            const data = await res.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            return JSON.parse(text);
+        }
+
+        async function generateCustomExam() {
+            const counts = updateTotalCount();
+            if (counts.total === 0) {
+                showToast("⚠️ 請至少設定 1 題以上的出題數量！");
+                return;
+            }
+
+            const title = document.getElementById('examTitleInput').value.trim() || "國中教育會考英文科‧模擬練習卷";
+            const keyword = document.getElementById('topicKeywordInput').value.trim();
+            const selectedTagIds = GRAMMAR_TAGS.filter(t => t.checked).map(t => t.id);
+            const selectedTagLabels = GRAMMAR_TAGS.filter(t => t.checked).map(t => t.label);
+
+            const btn = document.getElementById('generateExamBtn');
+            const loading = document.getElementById('loadingBanner');
+            btn.disabled = true;
+            btn.classList.add('opacity-60');
+            loading.classList.remove('hidden');
+
+            try {
+                // 嘗試呼叫 AI 代理伺服器即時生成
+                const aiExam = await callAIForCustomExam(counts, selectedTagLabels, keyword);
+                currentExamData = {
+                    title,
+                    singleQuestions: aiExam.singleQuestions || [],
+                    clozeSets: aiExam.clozeSets || [],
+                    readingSets: aiExam.readingSets || []
+                };
+                showToast("✨ AI 智慧組卷完成！已自動套用 2000 單超綱註解。");
+            } catch (err) {
+                // 若未設定 Worker 網址或離線，自動啟用內建會考精選題庫依難度精準配比組卷
+                currentExamData = {
+                    title,
+                    singleQuestions: [
+                        ...pickFromFallback('single', 'easy', counts.sE, selectedTagIds),
+                        ...pickFromFallback('single', 'medium', counts.sM, selectedTagIds),
+                        ...pickFromFallback('single', 'hard', counts.sH, selectedTagIds)
+                    ],
+                    clozeSets: [
+                        ...pickFromFallback('cloze', 'easy', counts.cE, selectedTagIds),
+                        ...pickFromFallback('cloze', 'medium', counts.cM, selectedTagIds),
+                        ...pickFromFallback('cloze', 'hard', counts.cH, selectedTagIds)
+                    ],
+                    readingSets: [
+                        ...pickFromFallback('reading', 'easy', counts.rE, selectedTagIds),
+                        ...pickFromFallback('reading', 'medium', counts.rM, selectedTagIds),
+                        ...pickFromFallback('reading', 'hard', counts.rH, selectedTagIds)
+                    ]
+                };
+
+                if (err.message === "NO_AI_CONFIG") {
+                    showToast("✅ 已依您的難度配比完成組卷（目前使用內建會考題庫，設定 Worker 後可啟用 AI 即時生題）。");
+                } else {
+                    showToast("⚠️ AI 連線逾時，已自動切換內建會考題庫為您完成組卷！");
+                }
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-60');
+                loading.classList.add('hidden');
+                renderExamPaper();
+            }
+        }
+
+        // 單題/單篇一鍵重出功能
+        function regenerateSingleItem(section, index) {
+            const selectedTagIds = GRAMMAR_TAGS.filter(t => t.checked).map(t => t.id);
+            if (section === 'single') {
+                const current = currentExamData.singleQuestions[index];
+                const pool = FALLBACK_BANK.single[current.difficulty] || FALLBACK_BANK.single.easy;
+                const candidates = pool.filter(q => q.question !== current.question);
+                const replacement = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : pool[0];
+                currentExamData.singleQuestions[index] = JSON.parse(JSON.stringify(replacement));
+            } else if (section === 'cloze') {
+                const current = currentExamData.clozeSets[index];
+                const pool = FALLBACK_BANK.cloze[current.difficulty] || FALLBACK_BANK.cloze.medium;
+                currentExamData.clozeSets[index] = JSON.parse(JSON.stringify(pool[0]));
+            } else if (section === 'reading') {
+                const current = currentExamData.readingSets[index];
+                const pool = FALLBACK_BANK.reading[current.difficulty] || FALLBACK_BANK.reading.hard;
+                currentExamData.readingSets[index] = JSON.parse(JSON.stringify(pool[0]));
+            }
+            renderExamPaper();
+            showToast("🔄 已為您替換該題目！");
+        }
+
+        /* ==========================================================================
+           7. 右側試卷渲染與檢視模式切換
+           ========================================================================== */
+        function setPaperViewMode(mode) {
+            paperViewMode = mode;
+            const sBtn = document.getElementById('modeStudentBtn');
+            const tBtn = document.getElementById('modeTeacherBtn');
+            if (mode === 'student') {
+                sBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm transition flex items-center space-x-1.5";
+                tBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition flex items-center space-x-1.5";
+            } else {
+                tBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-white text-emerald-700 shadow-sm transition flex items-center space-x-1.5";
+                sBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition flex items-center space-x-1.5";
+            }
+            renderExamPaper();
+        }
+
+        function renderExamPaper() {
+            document.getElementById('paperDisplayTitle').innerText = currentExamData.title;
+            const body = document.getElementById('examPaperBody');
+            let html = "";
+            let qNum = 1;
+
+            // 計算總題數更新副標題
+            const totalQ = currentExamData.singleQuestions.length +
+                currentExamData.clozeSets.reduce((acc, s) => acc + s.subQuestions.length, 0) +
+                currentExamData.readingSets.reduce((acc, s) => acc + s.subQuestions.length, 0);
+
+            document.getElementById('paperMetaInfo').innerText = `命題範圍：國中 2000 單核心字彙（超綱字已附中文註解）｜ 共 ${totalQ} 題 ｜ 檢視模式：${paperViewMode === 'student' ? '學生測驗卷' : '教師解答卷'}`;
+
+            // --- 第一大題：單題選擇題 ---
+            if (currentExamData.singleQuestions.length > 0) {
+                html += `<div class="space-y-5">
+                    <h3 class="text-base font-black text-slate-900 border-l-4 border-slate-900 pl-3 font-serif">
+                        一、單題選擇題（選出一個最適合的答案）
+                    </h3>
+                    <div class="space-y-5">`;
+
+                currentExamData.singleQuestions.forEach((q, idx) => {
+                    html += `
+                        <div class="page-break-inside-avoid group relative pl-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="text-sm sm:text-[15px] text-slate-900 leading-relaxed font-medium whitespace-pre-line">
+                                    <span class="font-bold mr-1">${qNum}.</span>${processVocabAnnotations(q.question)}
+                                </p>
+                                <div class="no-print flex items-center space-x-1.5 shrink-0">
+                                    ${getDifficultyBadge(q.difficulty)}
+                                    <button onclick="regenerateSingleItem('single', ${idx})" class="text-slate-400 hover:text-sky-600 p-1 rounded transition" title="重出此題">
+                                        <i class="fa-solid fa-rotate text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2 pl-5 text-sm text-slate-800">
+                                ${q.options.map(opt => `<div>${processVocabAnnotations(opt)}</div>`).join('')}
+                            </div>
+                            ${paperViewMode === 'teacher' ? `
+                                <div class="mt-2.5 ml-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                                    <p class="font-extrabold text-emerald-800">標準答案：${q.answer}</p>
+                                    <p class="leading-relaxed">解析：${processVocabAnnotations(q.explanation)}</p>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                    qNum++;
+                });
+
+                html += `</div></div>`;
+            }
+
+            // --- 第二大題：克漏字選擇題 ---
+            if (currentExamData.clozeSets.length > 0) {
+                html += `<div class="space-y-6 pt-4 border-t border-slate-200">
+                    <h3 class="text-base font-black text-slate-900 border-l-4 border-slate-900 pl-3 font-serif">
+                        二、克漏字選擇題（根據上下文意，選出最適合的答案）
+                    </h3>`;
+
+                currentExamData.clozeSets.forEach((set, sIdx) => {
+                    const startNum = qNum;
+                    const endNum = qNum + set.subQuestions.length - 1;
+                    // 將短文中的 __(1)__ 替換為實際題號
+                    let formattedPassage = set.passage;
+                    set.subQuestions.forEach((_, subI) => {
+                        formattedPassage = formattedPassage.replace(`__(${subI + 1})__`, `<span class="font-bold underline px-1">(${startNum + subI})</span>`);
+                    });
+
+                    html += `
+                        <div class="page-break-inside-avoid space-y-4">
+                            <div class="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2">
+                                <div class="flex items-center justify-between text-xs text-slate-500 font-bold">
+                                    <span>題組（第 ${startNum}～${endNum} 題）</span>
+                                    <div class="no-print flex items-center space-x-2">
+                                        ${getDifficultyBadge(set.difficulty)}
+                                        <button onclick="regenerateSingleItem('cloze', ${sIdx})" class="text-slate-400 hover:text-sky-600" title="重出此克漏字題組">
+                                            <i class="fa-solid fa-rotate"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <p class="text-sm sm:text-[15px] text-slate-900 leading-loose font-serif">
+                                    ${processVocabAnnotations(formattedPassage)}
+                                </p>
+                                ${paperViewMode === 'teacher' && set.translation ? `
+                                    <div class="mt-3 pt-3 border-t border-slate-200/80 bg-sky-50/80 p-3 rounded-lg text-xs text-slate-700 leading-relaxed">
+                                        <span class="font-extrabold text-sky-800 block mb-1"><i class="fa-solid fa-language mr-1"></i>【全文中文翻譯】</span>
+                                        <p>${set.translation}</p>
+                                    </div>
+                                ` : ''}
+                            </div>
+
+                            <div class="space-y-3 pl-2">
+                                ${set.subQuestions.map((subQ, subI) => {
+                                    const currentNum = startNum + subI;
+                                    return `
+                                        <div class="page-break-inside-avoid">
+                                            <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-slate-800">
+                                                <span class="font-bold text-slate-900">${currentNum}.</span>
+                                                ${subQ.options.map(opt => `<span>${processVocabAnnotations(opt)}</span>`).join('')}
+                                            </div>
+                                            ${paperViewMode === 'teacher' ? `
+                                                <div class="mt-1.5 ml-5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">
+                                                    <span class="font-extrabold text-emerald-800 mr-2">答案：${subQ.answer}</span>
+                                                    <span>解析：${processVocabAnnotations(subQ.explanation)}</span>
+                                                </div>
+                                            ` : ''}
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
+                    qNum += set.subQuestions.length;
+                });
+
+                html += `</div>`;
+            }
+
+            // --- 第三大題：閱讀測驗 ---
+            if (currentExamData.readingSets.length > 0) {
+                html += `<div class="space-y-6 pt-4 border-t border-slate-200">
+                    <h3 class="text-base font-black text-slate-900 border-l-4 border-slate-900 pl-3 font-serif">
+                        三、閱讀素養測驗（閱讀下列短文或資訊，並回答問題）
+                    </h3>`;
+
+                currentExamData.readingSets.forEach((set, rIdx) => {
+                    const startNum = qNum;
+                    const endNum = qNum + set.subQuestions.length - 1;
+
+                    html += `
+                        <div class="page-break-inside-avoid space-y-4">
+                            <div class="bg-slate-50 p-4 sm:p-6 rounded-xl border border-slate-300 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-slate-500">閱讀題組（第 ${startNum}～${endNum} 題）</span>
+                                    <div class="no-print flex items-center space-x-2">
+                                        ${getDifficultyBadge(set.difficulty)}
+                                        <button onclick="regenerateSingleItem('reading', ${rIdx})" class="text-slate-400 hover:text-sky-600" title="重出此閱讀題組">
+                                            <i class="fa-solid fa-rotate"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                ${set.title ? `<h4 class="text-center font-black text-base text-slate-900 font-serif">${processVocabAnnotations(set.title)}</h4>` : ''}
+                                <p class="text-sm sm:text-[15px] text-slate-900 leading-loose font-serif">
+                                    ${processVocabAnnotations(set.passage)}
+                                </p>
+                                ${paperViewMode === 'teacher' && set.translation ? `
+                                    <div class="mt-3 pt-3 border-t border-slate-200/80 bg-sky-50/80 p-3 rounded-lg text-xs text-slate-700 leading-relaxed">
+                                        <span class="font-extrabold text-sky-800 block mb-1"><i class="fa-solid fa-language mr-1"></i>【全文中文翻譯】</span>
+                                        <p>${set.translation}</p>
+                                    </div>
+                                ` : ''}
+                            </div>
+
+                            <div class="space-y-4 pl-2">
+                                ${set.subQuestions.map((subQ, subI) => {
+                                    const currentNum = startNum + subI;
+                                    return `
+                                        <div class="page-break-inside-avoid">
+                                            <p class="text-sm sm:text-[15px] font-bold text-slate-900">
+                                                ${currentNum}. ${processVocabAnnotations(subQ.question)}
+                                            </p>
+                                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1.5 pl-5 text-sm text-slate-800">
+                                                ${subQ.options.map(opt => `<div>${processVocabAnnotations(opt)}</div>`).join('')}
+                                            </div>
+                                            ${paperViewMode === 'teacher' ? `
+                                                <div class="mt-2 ml-5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">
+                                                    <span class="font-extrabold text-emerald-800 mr-2">答案：${subQ.answer}</span>
+                                                    <span>解析：${processVocabAnnotations(subQ.explanation)}</span>
+                                                </div>
+                                            ` : ''}
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
+                    qNum += set.subQuestions.length;
+                });
+
+                html += `</div>`;
+            }
+
+            body.innerHTML = html;
+        }
+
+        /* ==========================================================================
+           8. 列印（支援沙盒突破）、下載試卷檔、複製純文字與 AI 設定彈窗控制
+           ========================================================================== */
+        function buildPrintableHTML() {
+            const paperContent = document.getElementById('examPaperContainer').innerHTML;
+            return `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>${currentExamData.title}</title>
+    <script src="https://cdn.tailwindcss.com"><\/script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; background: #fff; color: #000; padding: 24px; }
+        .font-serif { font-family: 'Noto Serif TC', Georgia, serif; }
+        .no-print { display: none !important; }
+        .page-break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
+        @media print {
+            body { padding: 0; }
+            @page { size: A4; margin: 1.5cm; }
+        }
+    </style>
+</head>
+<body>
+    <div class="max-w-4xl mx-auto space-y-6">
+        ${paperContent}
+    </div>
+    <script>
+        window.onload = function() {
+            setTimeout(function() { window.print(); }, 600);
+        };
+    <\/script>
+</body>
+</html>`;
+        }
+
+        function printExamPaper() {
+            const isInIframe = window.self !== window.top;
+            if (!isInIframe) {
+                // 正式部署於 GitHub Pages 等獨立網域時，直接呼叫原生列印
+                window.print();
+                return;
+            }
+
+            // 處於預覽沙盒 (iframe) 時，透過獨立視窗或 Blob 突破列印限制
+            const printableHTML = buildPrintableHTML();
+            const printWin = window.open('', '_blank');
+            if (printWin) {
+                printWin.document.open();
+                printWin.document.write(printableHTML);
+                printWin.document.close();
+                showToast("🖨️ 已開啟獨立 A4 列印視窗！");
+            } else {
+                // 若瀏覽器阻擋彈出視窗，自動改為下載可列印的試卷檔
+                downloadStandaloneExam();
+                showToast("⚠️ 預覽視窗阻擋彈出列印，已自動為您下載試卷檔，雙擊開啟即可按 Ctrl+P 列印！");
+            }
+        }
+
+        function downloadStandaloneExam() {
+            const printableHTML = buildPrintableHTML();
+            const blob = new Blob([printableHTML], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const modeSuffix = paperViewMode === 'student' ? '學生卷' : '教師解答卷';
+            a.download = `${currentExamData.title}_${modeSuffix}.html`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("📥 已下載獨立試卷檔！用瀏覽器打開即可一鍵列印或另存 PDF。");
+        }
+
+        function copyExamToClipboard() {
+            const container = document.getElementById('examPaperContainer');
+            const helper = document.getElementById('clipboardHelper');
+            helper.value = container.innerText;
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast("📋 已將整份試卷內容複製到剪貼簿！");
+            } catch (e) {
+                showToast("複製失敗，請手動選取文字複製。");
+            }
+        }
+
+        function toggleAISettings() {
+            const modal = document.getElementById('aiSettingsModal');
+            if (modal.classList.contains('hidden')) {
+                document.getElementById('aiModelSelect').value = aiConfig.mode;
+                document.getElementById('aiProxyUrlInput').value = aiConfig.proxyUrl;
+                document.getElementById('aiApiKeyInput').value = aiConfig.apiKey;
+                toggleAIConfigInputs();
+            }
+            modal.classList.toggle('hidden');
+        }
+
+        function toggleAIConfigInputs() {
+            const mode = document.getElementById('aiModelSelect').value;
+            document.getElementById('aiProxyUrlGroup').classList.toggle('hidden', mode !== 'proxy');
+            document.getElementById('aiApiKeyGroup').classList.toggle('hidden', mode === 'proxy');
+        }
+
+        function saveAISettings() {
+            aiConfig.mode = document.getElementById('aiModelSelect').value;
+            aiConfig.proxyUrl = document.getElementById('aiProxyUrlInput').value.trim();
+            aiConfig.apiKey = document.getElementById('aiApiKeyInput').value.trim();
+
+            localStorage.setItem('cap_ai_mode', aiConfig.mode);
+            localStorage.setItem('cap_ai_proxy', aiConfig.proxyUrl);
+            localStorage.setItem('cap_ai_key', aiConfig.apiKey);
+
+            showToast("✅ AI 連線設定已儲存！");
+            toggleAISettings();
+        }
+
+        function clearAISettings() {
+            localStorage.removeItem('cap_ai_mode');
+            localStorage.removeItem('cap_ai_proxy');
+            localStorage.removeItem('cap_ai_key');
+            aiConfig = { mode: 'proxy', proxyUrl: DEFAULT_PROXY_URL, apiKey: '' };
+            document.getElementById('aiProxyUrlInput').value = DEFAULT_PROXY_URL;
+            document.getElementById('aiApiKeyInput').value = '';
+            showToast("已清除本機連線設定。");
+        }
+
+        /* ==========================================================================
+           9. 初始化啟動
+           ========================================================================== */
+        window.onload = function() {
+            renderGrammarTags();
+            updateTotalCount();
+            generateCustomExam();
+        };
+    </script>
+</body>
+</html>
